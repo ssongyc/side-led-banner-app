@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 18.0.4",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -31,7 +31,7 @@
           "ios/Podfile.lock"
         ]
       },
-      "autoIncrement": true,
+      "autoIncrement": false,
       "environment": "production",
       "env": {
         "LEDPOP_AD_PROFILE": "production",

@@ -9,6 +9,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "postinstall": "node plugins/patchRewardedCleanup.cjs",
+    "eas-build-pre-install": "node scripts/confirm-testflight-registration.cjs --eas-source-check",
     "eas-build-on-success": "node scripts/verify-ios-eas.cjs"
   },
   "dependencies": {

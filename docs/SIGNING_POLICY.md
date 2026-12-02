@@ -1,5 +1,10 @@
 # LED POP Android local signing
 
+## Local iOS build numbering
+
+The previous Apple-verified build 8 supplies the starting local next build 9. Run `node scripts/confirm-testflight-registration.cjs --preflight` before a store build and again before submitting the verified IPA. After the exact build reaches Apple `VALID`, run `node scripts/confirm-testflight-registration.cjs <marketing-version> <registered-build> <retained-release-directory>/testflight-next-version.json`. The command uses a short-lived `APP_STORE_CONNECT_API_TOKEN` locally and records the Apple build ID. Commit the updated number separately before the next cloud build. The TestFlight marketing train must still be eligible.
+
+
 ## 2026-09-21 — Splash composition and main-first review
 
 - Baseline `7513cad`. `RootLayout.tsx` no longer makes main-screen readiness depend on native splash dismissal or the loader image. Once the existing font/storage/preview/layout readiness reaches its frame boundary, the overlay is removed and native dismissal can proceed directly to main. Image preparation finishing later cannot restore the loader. `SplashLoadingScreen.tsx` reveals its image composition only after image loading, with no Android image fade. Existing startup errors and manual retry remain available, including native-dismissal failure after main preparation. The image contains the splash branding; no additional text/font load is introduced.

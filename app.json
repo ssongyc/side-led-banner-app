@@ -12,7 +12,7 @@
       "requireFullScreen": true,
       "icon": "./assets/images/LOGO_05_Final.png",
       "bundleIdentifier": "com.sunnyinnolab.ledpop",
-      "buildNumber": "3",
+      "buildNumber": "9",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMotionUsageDescription": "LED POP uses motion sensors to rotate the Play screen as you turn your device."
