@@ -378,6 +378,8 @@ android {
    $artifactVerificationExit=$LASTEXITCODE
    $timingState.active.exitCode=$artifactVerificationExit
    if($artifactVerificationExit -ne 0){throw 'Store artifact verification failed; inspect release-verification record'}
+   & node (Join-Path $PSScriptRoot 'advance-release-version.cjs') android ledpop $buildVersionName $buildVersionCode (Join-Path $record 'next-version.json') $aabHash
+   if($LASTEXITCODE -ne 0){throw 'Verified AAB retained; next Android version was not advanced.'}
    Write-Output ('Store static checks completed; review warnings and runtime/Play status separately. Record: '+$record)
   }else{
    Skip-AndroidBuildStage $timingState 'artifactVerification'

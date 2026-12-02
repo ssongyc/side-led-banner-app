@@ -105,7 +105,10 @@ const app = JSON.parse(sourceBytes('app.json').toString('utf8'));
 function androidNativeAppConfig(value) {
   const normalized = JSON.parse(JSON.stringify(value));
   delete normalized.expo.version;
-  if (normalized.expo.android) delete normalized.expo.android.versionCode;
+  if (normalized.expo.android) {
+    delete normalized.expo.android.version;
+    delete normalized.expo.android.versionCode;
+  }
   delete normalized.expo.ios;
   delete normalized.expo.web;
   return normalized;
@@ -115,6 +118,7 @@ const versionCode = process.argv[3] ? Number(process.argv[3]) : app.expo.android
   (fs.existsSync(oldAppPath) ? readJson(oldAppPath).expo.android.versionCode : undefined);
 if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw Error('Supply -VersionCode for the first local build');
 app.expo.android.versionCode = versionCode;
+app.expo.version = app.expo.android.version ?? app.expo.version;
 const contents = new Map(files.map(name => [name, name === 'app.json'
   ? Buffer.from(JSON.stringify(app, null, 2) + '\n') : sourceBytes(name)]));
 const dependencyNames = ['package.json', 'package-lock.json', '.npmrc', ...files.filter(n => n.startsWith('patches/'))];
