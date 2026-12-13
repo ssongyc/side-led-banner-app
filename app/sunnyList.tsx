@@ -4,12 +4,12 @@ import { styles as base } from "@/constants/styles";
 import { useSettingsLocalizationContext } from "@/contexts/settingsContext";
 import { Image, type ImageProps } from "expo-image";
 import { useRouter } from "expo-router";
+import { Text } from '../components/AppText';
 import {
   Linking,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

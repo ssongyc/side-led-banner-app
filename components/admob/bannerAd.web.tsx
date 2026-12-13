@@ -1,5 +1,6 @@
 import React from "react";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from '../AppText';
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import { WEB_AD_DIAGNOSTICS } from "@/ads/webAdDiagnostics.web";
 import { adUnavailableReason } from "@/utils/adAvailability";
 import { useSettingsLocalizationContext } from "@/contexts/settingsContext";

@@ -18,10 +18,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Text } from './AppText';
 import {
   BackHandler,
   Pressable,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

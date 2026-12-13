@@ -1,6 +1,7 @@
 import { useSettingsLocalizationContext } from "@/contexts/settingsContext";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, Platform, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from '../AppText';
+import { AppState, Platform, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { useIsFocused } from "expo-router/react-navigation";
 import { usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

@@ -1,5 +1,6 @@
 import { rewardAdModalStyles as styles } from "@/constants/styles";
-import { type StyleProp, type TextStyle, Text, View } from "react-native";
+import { Text } from './AppText';
+import { type StyleProp, type TextStyle, View } from "react-native";
 
 export function ReservedText({ text, variants, textStyle, centerVertically }: {
   text: string;

@@ -7,13 +7,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useRef, useState } from "react";
+import { Text } from '../AppText';
 import {
   Alert,
   Modal,
   Platform,
   Image as RNImage,
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

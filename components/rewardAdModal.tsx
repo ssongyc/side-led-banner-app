@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { requireNativeModule, requireNativeViewManager } from "expo-modules-core";
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Text } from './AppText';
 import {
   AppState,
   BackHandler,
@@ -19,7 +20,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,

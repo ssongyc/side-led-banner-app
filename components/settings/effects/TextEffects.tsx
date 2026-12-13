@@ -12,7 +12,8 @@ import type {
 import type { EffectSectionLabelKey } from "@/language/effectSectionLabels";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { Image, Text, TouchableOpacity, View } from "react-native";
+import { Text } from '../../AppText';
+import { Image, TouchableOpacity, View } from "react-native";
 import { SettingsSliderBlock, type SettingsSliderBlockProps } from "../settingsSliderBlock";
 
 type Props = {

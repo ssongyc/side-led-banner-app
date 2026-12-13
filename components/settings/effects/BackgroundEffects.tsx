@@ -6,7 +6,8 @@ import type {
   useSettingsLocalizationContext,
   useSettingsUI,
 } from "@/contexts/settingsContext";
-import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Text } from '../../AppText';
+import { Image, ScrollView, TouchableOpacity, View } from "react-native";
 
 type Props = {
   config: Pick<BannerConfig, "appearance">;

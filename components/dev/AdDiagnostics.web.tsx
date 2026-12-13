@@ -1,4 +1,5 @@
-import { Pressable, Text, ScrollView, useWindowDimensions } from "react-native";
+import { Text } from '../AppText';
+import { Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { WEB_AD_DIAGNOSTICS, selectWebAdState, useWebAdState } from "@/ads/webAdDiagnostics.web";
 import { useSettingsUI } from "@/contexts/settingsContext";
 export default function AdDiagnostics() {

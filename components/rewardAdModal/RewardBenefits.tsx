@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { Text } from '../AppText';
+import { View } from "react-native";
 import { Image } from "expo-image";
 import { rewardAdModalStyles as styles } from "@/constants/styles";
 import type { RewardAdLabelKey } from "@/language/rewardAdLabels";

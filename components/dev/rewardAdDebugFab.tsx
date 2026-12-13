@@ -1,5 +1,6 @@
 import { uiThemeFontStyle } from "@/constants/appFonts";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Text } from '../AppText';
+import { Pressable, StyleSheet,  } from "react-native";
 
 type Props = {
   onOpen: () => void;

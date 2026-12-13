@@ -10,9 +10,9 @@ import { requestFontDownload } from "@/utils/remoteFontDownloadPrompt";
 import type { FontId } from "@/constants/appFonts";
 import { normalizeOneLineJoinMode } from "@/utils/viewMode";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Text } from '../AppText';
 import {
   ScrollView,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,

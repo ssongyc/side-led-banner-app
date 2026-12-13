@@ -19,13 +19,13 @@ import { type Href, useFocusEffect, useRouter } from "expo-router";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { loadRewardedAd } from "@/hooks/useRewardedAd";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Text } from '../components/AppText';
 import {
   BackHandler,
   Image,
   Linking,
   Platform,
   ScrollView,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View

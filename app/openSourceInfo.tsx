@@ -6,10 +6,10 @@ import { styles as base } from "@/constants/styles";
 import { useSettingsLocalizationContext } from "@/contexts/settingsContext";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
+import { Text } from '../components/AppText';
 import {
   Image,
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

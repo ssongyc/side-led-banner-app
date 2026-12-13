@@ -1,5 +1,6 @@
 import React, { useSyncExternalStore } from 'react';
-import { AppState, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
+import { Text } from '../components/AppText';
+import { AppState, Platform, Pressable, View, useColorScheme } from 'react-native';
 import type { BannerAdProps } from 'react-native-google-mobile-ads';
 
 type State = { allowed: boolean; required: boolean; busy: boolean; privacyOpen: boolean; revision: number; failure: "request" | "configuration" | null };

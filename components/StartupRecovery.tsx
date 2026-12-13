@@ -1,6 +1,7 @@
 import type { AppLocaleKey } from "@/constants/language";
 import { STARTUP_RECOVERY_LABELS } from "@/language/startupRecoveryLabels";
-import { ScrollView, Text, TouchableOpacity } from "react-native";
+import { Text } from './AppText';
+import { ScrollView, TouchableOpacity } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export function StartupRecovery({ locale, kind, onRetry }: {

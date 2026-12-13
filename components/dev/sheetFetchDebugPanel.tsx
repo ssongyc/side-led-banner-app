@@ -3,13 +3,13 @@ import { uiThemeFontStyle } from "@/constants/appFonts";
 import { useSettingsLocalizationContext } from "@/contexts/settingsContext";
 import { hideAndroidNavigationBar } from "@/utils/SystemChrome";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Text } from '../AppText';
 import {
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 

@@ -1,6 +1,7 @@
 import { uiThemeFontStyle } from "@/constants/appFonts";
 import { useSettingsUI } from "@/contexts/settingsContext";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Text } from '../AppText';
+import { Pressable, StyleSheet,  } from "react-native";
 
 export function ProDebugFab() {
   const { isProActive, activatePro, updateUI } = useSettingsUI();
