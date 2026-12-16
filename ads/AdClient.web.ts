@@ -1,10 +1,10 @@
 import { recordAdEvent } from "./adTrace";
-import { WEB_AD_DIAGNOSTICS, getWebAdState, getWebAdOutcome, selectWebAdState, subscribeWebAdState } from "./webAdDiagnostics.web";
+import { CODEX_SIDE_REWARD_PREVIEW, WEB_REWARDED_SIMULATION, getWebAdState, getWebAdOutcome, selectWebAdState, subscribeWebAdState } from "./webAdDiagnostics.web";
 
 type DiagnosticAdEvent = "LOADED" | "OPENED" | "EARNED" | "CLOSED" | "ERROR";
 // Explicit web diagnostics only. No native SDK or analytics payload changes.
 export function createRewardedAd(listener: (event: DiagnosticAdEvent) => void) {
-  if (!WEB_AD_DIAGNOSTICS) throw new Error("Web ad diagnostics are disabled");
+  if (!WEB_REWARDED_SIMULATION) throw new Error("Web ad diagnostics are disabled");
   let disposed = false;
   let loaded = false;
   let generation = 0;
@@ -29,7 +29,8 @@ export function createRewardedAd(listener: (event: DiagnosticAdEvent) => void) {
   sync();
   return {
     show() {
-      if (disposed || !loaded || getWebAdState() !== "ready") return;
+      if (disposed || !loaded || getWebAdState() !== "ready" ||
+          (CODEX_SIDE_REWARD_PREVIEW && globalThis.document?.visibilityState !== "visible")) return;
       loaded = false;
       const token = ++generation;
       if (getWebAdOutcome() === "failure") {
@@ -48,7 +49,7 @@ export function createRewardedAd(listener: (event: DiagnosticAdEvent) => void) {
           queueMicrotask(() => {
             if (!current()) return;
             emit("CLOSED");
-            if (current()) selectWebAdState("loading");
+            if (current()) selectWebAdState(CODEX_SIDE_REWARD_PREVIEW ? "ready" : "loading");
           });
         });
       });

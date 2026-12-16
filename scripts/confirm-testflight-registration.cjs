@@ -61,6 +61,55 @@ function readSource() {
     change: next => before.replace(pattern, (_, prefix, old, suffix) => prefix + next + suffix) };
 }
 
+function read(name) {
+  return fs.readFileSync(path.join(root, name), 'utf8');
+}
+
+function replaceOnce(text, pattern, replacement) {
+  if (Array.from(text.matchAll(new RegExp(pattern.source, 'g' + pattern.flags.replace('g', '')))).length !== 1) {
+    fail('Version field is missing or ambiguous.');
+  }
+  return text.replace(pattern, replacement);
+}
+
+class Update {
+  constructor() {
+    this.files = [];
+  }
+
+  add(name, before, after) {
+    if (before !== after) this.files.push({ file: path.join(root, name), before, after });
+  }
+
+  json(name, mutate) {
+    const before = read(name);
+    const isCrLf = before.includes('\r\n');
+    const value = JSON.parse(before);
+    mutate(value);
+    const after = JSON.stringify(value, null, 2) + '\n';
+    this.add(name, before, isCrLf ? after.replaceAll('\n', '\r\n') : after);
+  }
+
+  apply() {
+    for (const entry of this.files) {
+      if (fs.readFileSync(entry.file, 'utf8') !== entry.before) fail('Source changed during version update.');
+    }
+    const written = [];
+    try {
+      for (const entry of this.files) {
+        if (fs.readFileSync(entry.file, 'utf8') !== entry.before) fail('Source changed during version update.');
+        atomicWrite(entry.file, entry.after);
+        written.push(entry);
+      }
+    } catch (error) {
+      for (const entry of written.reverse()) {
+        if (fs.readFileSync(entry.file, 'utf8') === entry.after) atomicWrite(entry.file, entry.before);
+      }
+      throw error;
+    }
+  }
+}
+
 function atomicWrite(file, content) {
   const temporary = file + '.ios-version-' + process.pid + '.tmp';
   fs.writeFileSync(temporary, content, { flag: 'wx' });
@@ -148,10 +197,48 @@ async function preflight(source) {
   console.log('Verified next iOS candidate ' + source.version + ' (' + source.build + ').');
 }
 
+function nextVersion(version) {
+  if (!/^\d+(?:\.\d+){1,2}$/.test(version ?? '')) fail('Invalid release version.');
+  const parts = version.split('.');
+  parts[parts.length - 1] = String(buildNumber(Number(parts.at(-1)) + 1));
+  return parts.join('.');
+}
+
+function advanceConfirmedRelease(record, identity, ios, android, plan) {
+  const prior = fs.existsSync(record) ? JSON.parse(fs.readFileSync(record, 'utf8')) : null;
+  if (prior && Object.entries(identity).some(([key, value]) => prior[key] !== value)) {
+    fail('TestFlight receipt conflicts with the confirmed build.');
+  }
+  if (prior && prior.pending !== true) {
+    console.log('Exact TestFlight registration was already recorded.');
+    return;
+  }
+
+  const same = (left, right) => left.version === right.version && left.build === right.build;
+  const currentIos = { version: identity.version, build: identity.build };
+  const nextIos = { version: nextVersion(identity.version), build: buildNumber(identity.build + 1) };
+  const currentAndroid = prior?.android.current ?? android;
+  if (currentAndroid.build < 1 || currentAndroid.build >= 2100000000) fail('Invalid Android version code.');
+  const nextAndroid = { version: nextVersion(currentAndroid.version), build: buildNumber(currentAndroid.build + 1) };
+
+  if ((!same(ios, currentIos) && !(prior && same(ios, nextIos))) ||
+      (!same(android, currentAndroid) && !same(android, nextAndroid))) {
+    fail('Release source differs from the confirmed version update; source preserved.');
+  }
+
+  const update = new Update();
+  plan(update, nextIos, nextAndroid, currentAndroid);
+  const receipt = { ...identity, nextVersion: nextIos.version, nextBuild: nextIos.build,
+    android: { current: currentAndroid, next: nextAndroid } };
+  if (!prior) atomicWrite(record, JSON.stringify({ ...receipt, pending: true }, null, 2) + '\n');
+  update.apply();
+  atomicWrite(record, JSON.stringify(receipt, null, 2) + '\n');
+  console.log('Exact TestFlight registration confirmed. Next iOS and Android versions recorded.');
+}
+
 async function confirm(version, number, destination, initialize) {
   versionParts(version);
   const build = buildNumber(number);
-  const next = buildNumber(build + 1);
   if (!destination) fail('Provide a receipt file in the retained release directory.');
   const appId = await appIdentity();
   const builds = await iosBuilds(appId, initialize ? undefined : build);
@@ -162,24 +249,21 @@ async function confirm(version, number, destination, initialize) {
   fs.accessSync(path.dirname(record), fs.constants.W_OK);
   const lock = fs.openSync(lockFile, 'wx');
   try {
-    const previous = fs.existsSync(record) ? JSON.parse(fs.readFileSync(record, 'utf8')) : null;
-    if (previous && (previous.appleBuildId !== matches[0].id || previous.build !== build)) {
-      fail('Existing receipt differs from confirmed Apple build.');
-    }
-    const source = readSource();
-    if (initialize && !pendingMigration()) fail('Initial migration is already complete.');
-    if (!initialize && pendingMigration()) fail('Use --initialize for the first confirmed registration.');
-    if (!initialize && (compareVersions(source.version, version) !== 0 || source.build < build)) {
-      fail('Registered version or build differs from the local iOS release source.');
-    }
-    if (previous && source.build <= build) fail('The registered release was already recorded; check reverted source.');
-    if (source.build <= build && !previous) atomicWrite(source.file, source.change(next));
-    if (!previous) atomicWrite(record, JSON.stringify({
-      appId, bundleId: settings.bundle, appleBuildId: matches[0].id, version, build, nextBuild: next,
-      sourceBuild: Math.max(next, source.build),
-    }, null, 2) + '\n');
-    if (initialize) atomicWrite(migrationFile, '{ "pending": false }\n');
-    console.log('Exact TestFlight registration confirmed. Local iOS build number: ' + Math.max(next, source.build) + '.');
+    if (initialize) fail('This app uses a local version source without migration.');
+    const before = read(settings.source);
+    const { expo } = JSON.parse(before);
+    if (expo.ios.bundleIdentifier !== settings.bundle) fail('iOS source identity differs.');
+    const ios = { version: expo.version, build: buildNumber(expo.ios.buildNumber) };
+    const android = { version: expo.android.version, build: buildNumber(expo.android.versionCode) };
+    advanceConfirmedRelease(record, { appId, bundleId: settings.bundle, appleBuildId: matches[0].id, version, build },
+      ios, android, (update, nextIos, nextAndroid) => {
+        update.json(settings.source, ({ expo: target }) => {
+          target.version = nextIos.version;
+          target.ios.buildNumber = String(nextIos.build);
+          target.android.version = nextAndroid.version;
+          target.android.versionCode = nextAndroid.build;
+        });
+      });
   } finally {
     fs.closeSync(lock);
     fs.unlinkSync(lockFile);
