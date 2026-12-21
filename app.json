@@ -46,6 +46,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withShopCurrency.cjs",
       "expo-router",
       [
         "expo-image-picker",

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "formatter": "utils/shopPrice.ts",
+  "displays": [
+    [
+      "app/shop.tsx",
+      "formatShopPrice(price.displayPrice,price.currency)",
+      1
+    ]
+  ],
+  "test": "tests/shop-price.test.cjs",
+  "runner": "node",
+  "android": [
+    [
+      "app.json",
+      "./plugins/withShopCurrency.cjs"
+    ],
+    [
+      "plugins/withShopCurrency.cjs",
+      "scripts/verify-shop-currency.cjs"
+    ],
+    [
+      "scripts/build-local-apk.ps1",
+      "verify-shop-currency.cjs"
+    ]
+  ],
+  "ios": [
+    [
+      "package.json",
+      "node scripts/verify-shop-currency.cjs"
+    ]
+  ]
+}

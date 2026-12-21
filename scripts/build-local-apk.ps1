@@ -18,6 +18,8 @@ if($PSVersionTable.PSVersion.Major -lt 7){
  throw 'PowerShell 7 or newer is required. Run this wrapper with pwsh.'
 }
 $ErrorActionPreference='Stop'
+& node (Join-Path $PSScriptRoot 'verify-shop-currency.cjs')
+if ($LASTEXITCODE -ne 0) { throw 'Shop currency preflight failed. Build stopped.' }
 # Native stderr is diagnostic output. Every native command is judged by its captured exit code.
 $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'android-build-observability.ps1')

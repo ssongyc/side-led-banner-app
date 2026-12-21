@@ -52,5 +52,8 @@ for (const [currency, price, expected] of [
 ]) {
   test('Shop price ' + currency + ' ' + price, () => {
     assert.equal(api.formatShopPrice(price, currency), expected);
+    if (process.env.SHOP_CURRENCY_PROOF === '1' && price === '$1.99') {
+      process.stdout.write('SHOP_PRICE_OK:' + currency + ':' + expected + '\n');
+    }
   });
 }
