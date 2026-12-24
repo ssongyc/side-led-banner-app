@@ -3,7 +3,9 @@
   "main": "expo-router/entry",
   "version": "1.1.6",
   "scripts": {
-    "eas-build-post-install": "node scripts/verify-shop-currency.cjs",
+    "ios:build:guarded": "python -B scripts/release_flow.py eas",
+    "ios:submit:verified": "python scripts/verify-apple-sdk.py submit",
+    "eas-build-post-install": "node scripts/verify-shop-currency.cjs && ( [ \"$EAS_BUILD_PLATFORM\" = android ] || python3 scripts/verify-apple-sdk.py eas-runner )",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -11,7 +13,7 @@
     "lint": "expo lint",
     "postinstall": "node plugins/patchRewardedCleanup.cjs",
     "eas-build-pre-install": "node scripts/confirm-testflight-registration.cjs --eas-source-check",
-    "eas-build-on-success": "node scripts/verify-ios-eas.cjs"
+    "eas-build-on-success": "( [ \"$EAS_BUILD_PLATFORM\" = android ] || python3 scripts/verify-apple-sdk.py eas-ipa ) && node scripts/verify-ios-eas.cjs"
   },
   "dependencies": {
     "@amplitude/analytics-react-native": "^1.8.0",
