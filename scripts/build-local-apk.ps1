@@ -17,6 +17,10 @@ param(
 if($PSVersionTable.PSVersion.Major -lt 7){
  throw 'PowerShell 7 or newer is required. Run this wrapper with pwsh.'
 }
+. (Join-Path $PSScriptRoot 'android-optimizer.ps1')
+$sunnySession = Start-SunnyAndroidSession
+try {
+$GradleWorkers = [Math]::Min($GradleWorkers, $sunnySession.Workers)
 $ErrorActionPreference='Stop'
 & node (Join-Path $PSScriptRoot 'verify-shop-currency.cjs')
 if ($LASTEXITCODE -ne 0) { throw 'Shop currency preflight failed. Build stopped.' }
@@ -402,3 +406,7 @@ android {
  }
 }
 
+
+} finally {
+    Stop-SunnyAndroidSession $sunnySession
+}

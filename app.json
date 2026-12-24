@@ -46,6 +46,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withSunnyAndroidOptimizer.cjs",
       "./plugins/withShopCurrency.cjs",
       "expo-router",
       [
