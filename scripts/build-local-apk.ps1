@@ -12,17 +12,20 @@ param(
  [switch]$MeasureBuild,
  [switch]$ConfigurationCache,
  [switch]$ReuseDaemon,
- [ValidateSet(1, 2)][int]$GradleWorkers=1
+ [ValidateSet(1, 2)][int]$GradleWorkers=1,
+ [switch]$LocalQaApk
 )
 if($PSVersionTable.PSVersion.Major -lt 7){
  throw 'PowerShell 7 or newer is required. Run this wrapper with pwsh.'
 }
 . (Join-Path $PSScriptRoot 'android-optimizer.ps1')
-$sunnySession = Start-SunnyAndroidSession
+$sunnySession = Start-SunnyAndroidSession -QaApk:(-not $IncludeBundle -and ($LocalQaApk -or $Arm64Qa -or $RewardExpiryQa -or $UmpEeaTestDevice))
 try {
 $GradleWorkers = [Math]::Min($GradleWorkers, $sunnySession.Workers)
 $ErrorActionPreference='Stop'
-& node (Join-Path $PSScriptRoot 'verify-shop-currency.cjs')
+$sunnyShopFlags = @()
+if ($env:SUNNY_LOCAL_QA_APK -eq '1') { $sunnyShopFlags += '--qa-apk' }
+& node (Join-Path $PSScriptRoot 'verify-shop-currency.cjs') @sunnyShopFlags
 if ($LASTEXITCODE -ne 0) { throw 'Shop currency preflight failed. Build stopped.' }
 # Native stderr is diagnostic output. Every native command is judged by its captured exit code.
 $PSNativeCommandUseErrorActionPreference=$false
