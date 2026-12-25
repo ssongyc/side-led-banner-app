@@ -50,7 +50,8 @@ def verify(args, out, report):
     root = args.build_root.resolve()
     result = read_json(record / "build-result.json")
     inventory = read_json(record / "source-inputs.json")
-    apk_path, aab_path = Path(result["apk"]), Path(result["aab"])
+    apk_path = Path(result["apk"]) if result.get("apk") else None
+    aab_path = Path(result["aab"])
     checks = report["checks"]
     def check(name, ok):
         checks[name] = bool(ok)
@@ -58,7 +59,7 @@ def verify(args, out, report):
             raise RuntimeError("Failed check: " + name)
 
     check("production", result["adProfile"] == "production")
-    check("sameAabApkWorkflow", result["apkSource"] == "bundletool-universal")
+    check("artifactProfile", result["apkSource"] == ("bundletool-universal" if apk_path else "play-download-pending"))
     check("sourceRevision", inventory["revision"] == result["revision"]
           and inventory["dirty"] == result["dirty"])
     check("sourceInventory", bool(inventory["files"]) and all(
@@ -67,6 +68,7 @@ def verify(args, out, report):
         for name, digest in inventory["files"].items()))
     check("activeSnapshot", read_json(root / "source-inputs.json") == inventory)
     for label, path in [("apk", apk_path), ("aab", aab_path)]:
+        if path is None: continue
         digest = sha(path)
         report[label + "Sha256"] = digest
         check(label + "Hash", digest == result[label + "Sha256"].lower())
@@ -105,6 +107,8 @@ def verify(args, out, report):
         ("aab-config.json", [java / "java.exe", "-jar", args.bundletool, "dump", "config",
                              "--bundle=" + str(aab_path)]),
     ]
+    if not apk_path:
+        tool_commands = [(k, v) for k, v in tool_commands if not k.startswith("apk-")]
     report["externalToolWorkers"] = 2
     with ThreadPoolExecutor(max_workers=2, thread_name_prefix="release-check") as executor:
         completed = list(executor.map(run_external, tool_commands))
@@ -115,11 +119,14 @@ def verify(args, out, report):
         tool_outputs[name] = output_text
         check(name, returncode == 0)
 
-    sig = tool_outputs["apk-signature.txt"]
-    signers = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)", sig.lower(), re.I)
-    check("apkSigner", signers == [cert])
-    badging = tool_outputs["apk-badging.txt"]
-    manifest = tool_outputs["apk-manifest.txt"]
+    if apk_path:
+        sig = tool_outputs["apk-signature.txt"]
+        signers = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)", sig.lower(), re.I)
+        check("apkSigner", signers == [cert])
+        badging = tool_outputs["apk-badging.txt"]
+        manifest = tool_outputs["apk-manifest.txt"]
+    else:
+        badging = manifest = ""
     jar_signature = tool_outputs["aab-signature.txt"]
     check("aabSignedEntries", "jar verified." in jar_signature
           and "unsigned entries" not in jar_signature.lower())
@@ -134,15 +141,17 @@ def verify(args, out, report):
     package = "com.minkyokim.sideledbannerapp"
     check("aabVersion", tree.get("package") == package and tree.get(a+"versionName") == version
           and tree.get(a+"versionCode") == code)
-    check("apkVersion", all(s in badging for s in [
-        "name='" + package + "'", "versionCode='" + code + "'", "versionName='" + version + "'"]))
+    if apk_path:
+        check("apkVersion", all(s in badging for s in [
+            "name='" + package + "'", "versionCode='" + code + "'", "versionName='" + version + "'"]))
     sdk = tree.find("uses-sdk")
     target = int(sdk.get(a+"targetSdkVersion"))
     compile_sdk = int(tree.get(a+"compileSdkVersion", tree.get("platformBuildVersionCode", "0")))
     check("aabSdk", sdk.get(a+"minSdkVersion") == "24" and target >= 36 and compile_sdk >= target)
-    check("apkSdk", "targetSdkVersion:'" + str(target) + "'" in badging
-          and "sdkVersion:'24'" in badging
-          and re.search(r"compileSdkVersion[^\n]*=\(type 0x10\)0x" + format(compile_sdk, "x") + r"\b", manifest))
+    if apk_path:
+        check("apkSdk", "targetSdkVersion:'" + str(target) + "'" in badging
+              and "sdkVersion:'24'" in badging
+              and re.search(r"compileSdkVersion[^\n]*=\(type 0x10\)0x" + format(compile_sdk, "x") + r"\b", manifest))
     app = tree.find("application")
     ad_activity = app.find(f"activity[@{a}name='com.google.android.gms.ads.AdActivity']")
     check("aabAdActivityFullscreen", ad_activity is not None
@@ -154,9 +163,10 @@ def verify(args, out, report):
     wifi_entries = [feature for feature in tree.findall("uses-feature")
                     if feature.get(a+"name") == wifi_feature]
     check("aabWifiOptional", len(wifi_entries) == 1 and wifi_entries[0].get(a+"required") == "false")
-    check("apkWifiOptional", f"uses-feature-not-required: name='{wifi_feature}'" in badging
-          and f"uses-feature: name='{wifi_feature}'" not in badging
-          and f"uses-implied-feature: name='{wifi_feature}'" not in badging)
+    if apk_path:
+        check("apkWifiOptional", f"uses-feature-not-required: name='{wifi_feature}'" in badging
+              and f"uses-feature: name='{wifi_feature}'" not in badging
+              and f"uses-implied-feature: name='{wifi_feature}'" not in badging)
     permissions = {x.get(a+"name") for x in tree.findall("uses-permission")}
     forbidden = {"android.permission.CAMERA", "android.permission.RECORD_AUDIO"}
     portrait_feature = "android.hardware.screen.portrait"
@@ -164,16 +174,17 @@ def verify(args, out, report):
                         if feature.get(a+"name") == portrait_feature]
     check("aabPortraitOptional", len(portrait_entries) == 1
           and portrait_entries[0].get(a+"required") == "false")
-    check("apkPortraitOptional", f"uses-feature-not-required: name='{portrait_feature}'" in badging
-          and f"uses-feature: name='{portrait_feature}'" not in badging
-          and f"uses-implied-feature: name='{portrait_feature}'" not in badging)
+    if apk_path:
+        check("apkPortraitOptional", f"uses-feature-not-required: name='{portrait_feature}'" in badging
+              and f"uses-feature: name='{portrait_feature}'" not in badging
+              and f"uses-implied-feature: name='{portrait_feature}'" not in badging)
     check("permissions", not permissions & forbidden and not any(x in manifest for x in forbidden))
     md = {x.get(a+"name"): x.get(a+"value") for x in app.findall("meta-data")}
     profile = read_json(root / "advertising.config.json")["production"]
     check("productionManifest", md.get("com.google.android.gms.ads.APPLICATION_ID") == profile["android"]["appId"]
-          and profile["android"]["appId"] in manifest)
+          and (not apk_path or profile["android"]["appId"] in manifest))
     check("billingManifest", md.get("com.google.android.play.billingclient.version") == "9.1.0"
-          and "com.google.android.play.billingclient.version" in manifest and "9.1.0" in manifest)
+          and (not apk_path or ("com.google.android.play.billingclient.version" in manifest and "9.1.0" in manifest)))
 
     sm_path = root / "android/app/build/intermediates/sourcemaps/react/release/index.android.bundle.packager.map"
     sm = read_json(sm_path)
@@ -200,8 +211,10 @@ def verify(args, out, report):
     check("premiumExcluded", not any(n.endswith(("app/premium.tsx", "PremiumScreen.tsx")) for n in names))
 
     # Open each archive once; reuse native/DEX/Hermes bytes for all related checks.
-    with zipfile.ZipFile(apk_path) as apk, zipfile.ZipFile(aab_path) as aab, aab_path.open("rb") as raw_aab:
+    from contextlib import nullcontext
+    with (zipfile.ZipFile(apk_path) if apk_path else nullcontext()) as apk, zipfile.ZipFile(aab_path) as aab, aab_path.open("rb") as raw_aab:
         for label, z in [("apk", apk), ("aab", aab)]:
+            if z is None: continue
             check(label+"UniqueEntries", len(z.namelist()) == len(set(z.namelist())))
         for item in aab.infolist():
             raw_aab.seek(item.header_offset)
@@ -211,23 +224,23 @@ def verify(args, out, report):
                 "utf-8" if item.flag_bits & 0x800 else "cp437")
             check("aabLocalNames", name == item.filename)
         check("embeddedMapping", aab.read("BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map") == mapping_bytes)
-        config_bytes = apk.read("assets/app.config")
-        check("sameConfig", config_bytes == aab.read("base/assets/app.config"))
+        config_bytes = aab.read("base/assets/app.config")
+        if apk: check("sameConfig", config_bytes == apk.read("assets/app.config"))
         config = json.loads(config_bytes)
         check("embeddedAds", config["extra"]["advertising"] == dict(profile="production", **profile))
         check("embeddedVersion", config["version"] == version and str(config["android"]["versionCode"]) == code)
-        check("billingProperties", "9.1.0" in apk.read("billing.properties").decode())
-        hermes = apk.read("assets/index.android.bundle")
-        check("sameHermes", hermes == aab.read("base/assets/index.android.bundle"))
+        check("billingProperties", "9.1.0" in aab.read("base/root/billing.properties").decode())
+        hermes = aab.read("base/assets/index.android.bundle")
+        if apk: check("sameHermes", hermes == apk.read("assets/index.android.bundle"))
         check("generatedHermes", hermes == (root / "android/app/build/generated/assets/react/release/index.android.bundle").read_bytes())
-        libs = sorted(n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so"))
+        libs = sorted(n[5:] for n in aab.namelist() if n.startswith("base/lib/") and n.endswith(".so"))
         abis = sorted({n.split("/")[1] for n in libs})
         check("fourAbis", abis == ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"])
-        check("sameLibrarySet", set(libs) == {n[5:] for n in aab.namelist() if n.startswith("base/lib/") and n.endswith(".so")})
+        if apk: check("sameLibrarySet", set(libs) == {n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")})
         report["libraries"] = []
         for name in libs:
-            data = apk.read(name)
-            check("sameNative:"+name, data == aab.read("base/"+name))
+            data = aab.read("base/"+name)
+            if apk: check("sameNative:"+name, data == apk.read(name))
             check("elf:"+name, data[:4] == b"\x7fELF" and data[4] in (1, 2) and data[5] in (1, 2))
             bits, endian = data[4], "<" if data[5] == 1 else ">"
             phoff = struct.unpack_from(endian+("Q" if bits == 2 else "I"), data, 32 if bits == 2 else 28)[0]
@@ -244,13 +257,13 @@ def verify(args, out, report):
                     check("elf16K:"+name, align >= 16384 and (vaddr-offset) % 16384 == 0)
             check("loadSegments:"+name, bool(aligns))
             report["libraries"].append(dict(name=name, loadAlignments=aligns, sha256=hashlib.sha256(data).hexdigest()))
-        dex_names = sorted(n for n in apk.namelist() if re.fullmatch(r"classes\d*\.dex", n))
-        check("sameDexSet", bool(dex_names) and set(dex_names) == {
-            n[9:] for n in aab.namelist() if re.fullmatch(r"base/dex/classes\d*\.dex", n)})
+        dex_names = sorted(n[9:] for n in aab.namelist() if re.fullmatch(r"base/dex/classes\d*\.dex", n))
+        check("hasDex", bool(dex_names))
+        if apk: check("sameDexSet", set(dex_names) == {n for n in apk.namelist() if re.fullmatch(r"classes\d*\.dex", n)})
         dex_parts = []
         for name in dex_names:
-            data = apk.read(name)
-            check("sameDex:"+name, data == aab.read("base/dex/"+name))
+            data = aab.read("base/dex/"+name)
+            if apk: check("sameDex:"+name, data == apk.read(name))
             dex_parts.append(data)
         dex = b"".join(dex_parts)
         for cls in ["expo.modules.ledpopads.LedPopAdImmersiveModule",
@@ -266,6 +279,7 @@ def verify(args, out, report):
         check("sunnyIconInventory", bool(expected_icons))
         report["sunnyIcons"] = expected_icons
         for label, archive in [("apk", apk), ("aab", aab)]:
+            if archive is None: continue
             icon_hashes = {hashlib.sha256(archive.read(n)).hexdigest()
                            for n in archive.namelist() if n.lower().endswith(".webp")}
             check(label + "SunnyIcons", all(digest in icon_hashes for digest in expected_icons.values()))

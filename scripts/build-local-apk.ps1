@@ -3,6 +3,7 @@ param(
  [switch]$ResumeNative,
  [switch]$RewardExpiryQa,
  [switch]$Arm64Qa,
+    [switch]$IncludeReleaseApk,
  [switch]$IncludeBundle,
  [ValidatePattern('^$|^[A-Fa-f0-9]{32}$')][string]$UmpEeaTestDevice = '',
  [ValidateSet("production", "test")][string]$AdProfile="production",
@@ -19,6 +20,9 @@ if($PSVersionTable.PSVersion.Major -lt 7){
  throw 'PowerShell 7 or newer is required. Run this wrapper with pwsh.'
 }
 . (Join-Path $PSScriptRoot 'android-optimizer.ps1')
+if (!$IncludeReleaseApk -and !$LocalQaApk -and !$Arm64Qa -and !$RewardExpiryQa -and !$UmpEeaTestDevice -and $AdProfile -eq 'production') {
+    $IncludeBundle = [switch]::Present
+}
 $sunnySession = Start-SunnyAndroidSession -QaApk:(-not $IncludeBundle -and ($LocalQaApk -or $Arm64Qa -or $RewardExpiryQa -or $UmpEeaTestDevice))
 try {
 $GradleWorkers = [Math]::Min($GradleWorkers, $sunnySession.Workers)
@@ -298,6 +302,8 @@ android {
   $deliveryAab=$null
   $aabExportedAtUtc=$null
   $apkSource='gradle-assemble'
+    $deliveryApk=$apkHash=$apkExportedAtUtc=$null
+    if ($IncludeBundle -and !$IncludeReleaseApk) { $apkSource='play-download-pending' }
   if($IncludeBundle){
    $aab=Join-Path $resolved 'android/app/build/outputs/bundle/release/app-release.aab'
    if(-not (Test-Path -LiteralPath $aab)){throw 'Gradle succeeded but AAB is missing'}
@@ -323,62 +329,66 @@ android {
     try {$embeddedHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))} finally {$stream.Dispose()}
     if($embeddedHash -ne $mappingHash){throw 'AAB mapping differs from same-build mapping'}
    } finally {$zip.Dispose()}
-   $apk=Join-Path $resolved 'android/app/build/outputs/bundle/release/app-release-universal.apk'
-   Start-AndroidBuildStage $timingState 'apkConversion'
-   & (Join-Path $PSScriptRoot 'new-universal-apk-from-aab.ps1') -Aab $aab -OutputApk $apk -BundletoolJar $BundletoolJar -Keystore $key.keystorePath -KeyAlias $key.keyAlias -LogPath (Join-Path $record 'bundletool-build-apks.log') -MaxThreads 2
-   $apkSource='bundletool-universal'
+   if ($IncludeReleaseApk) {
+       $apk=Join-Path $resolved 'android/app/build/outputs/bundle/release/app-release-universal.apk'
+       Start-AndroidBuildStage $timingState 'apkConversion'
+       & (Join-Path $PSScriptRoot 'new-universal-apk-from-aab.ps1') -Aab $aab -OutputApk $apk -BundletoolJar $BundletoolJar -Keystore $key.keystorePath -KeyAlias $key.keyAlias -LogPath (Join-Path $record 'bundletool-build-apks.log') -MaxThreads 2
+       $apkSource='bundletool-universal'
+   }
   }else{
    $apk=Join-Path $resolved 'android/app/build/outputs/apk/release/app-release.apk'
   }
-  if(-not (Test-Path -LiteralPath $apk)){throw 'Release APK is missing'}
-  if($UmpEeaTestDevice){
-   $qaArchive=[IO.Compression.ZipFile]::OpenRead($apk)
-   try {
-    $bundleEntry=$qaArchive.GetEntry('assets/index.android.bundle')
-    if(-not $bundleEntry){throw 'QA APK JavaScript bundle is missing'}
-    $bundleStream=$bundleEntry.Open()
-    $bundleBytes=[IO.MemoryStream]::new()
-    try {$bundleStream.CopyTo($bundleBytes)} finally {$bundleStream.Dispose()}
-    try {
-     if(-not [Text.Encoding]::ASCII.GetString($bundleBytes.ToArray()).Contains($UmpEeaTestDevice)){
-      throw 'QA APK does not contain the requested UMP test-device identifier; check Metro environment cache inputs'
-     }
-    } finally {$bundleBytes.Dispose()}
-   } finally {$qaArchive.Dispose()}
+  if (!$IncludeBundle -or $IncludeReleaseApk) {
+      if(-not (Test-Path -LiteralPath $apk)){throw 'Release APK is missing'}
+      if($UmpEeaTestDevice){
+       $qaArchive=[IO.Compression.ZipFile]::OpenRead($apk)
+       try {
+        $bundleEntry=$qaArchive.GetEntry('assets/index.android.bundle')
+        if(-not $bundleEntry){throw 'QA APK JavaScript bundle is missing'}
+        $bundleStream=$bundleEntry.Open()
+        $bundleBytes=[IO.MemoryStream]::new()
+        try {$bundleStream.CopyTo($bundleBytes)} finally {$bundleStream.Dispose()}
+        try {
+         if(-not [Text.Encoding]::ASCII.GetString($bundleBytes.ToArray()).Contains($UmpEeaTestDevice)){
+          throw 'QA APK does not contain the requested UMP test-device identifier; check Metro environment cache inputs'
+         }
+        } finally {$bundleBytes.Dispose()}
+       } finally {$qaArchive.Dispose()}
+      }
+      if(-not $IncludeBundle){
+       Start-AndroidBuildStage $timingState 'apkBasicVerification'
+       & (Join-Path $buildTools 'apksigner.bat') verify --verbose --print-certs $apk > (Join-Path $record 'apk-signature.txt') 2>&1
+       $apkSignatureExit=$LASTEXITCODE
+       if($apkSignatureExit -ne 0){throw 'APK signature verification failed'}
+       $signature=[IO.File]::ReadAllText((Join-Path $record 'apk-signature.txt'))
+       $signers=[regex]::Matches($signature,'(?im)^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)\s*$')
+       if($signers.Count -ne 1 -or $signers[0].Groups[1].Value -ne $expected){throw 'APK signer identity mismatch'}
+       & (Join-Path $buildTools 'aapt.exe') dump badging $apk > (Join-Path $record 'apk-badging.txt') 2>&1
+       $apkBadgingExit=$LASTEXITCODE
+       if($apkBadgingExit -ne 0){throw 'APK metadata inspection failed'}
+       $badging=[IO.File]::ReadAllText((Join-Path $record 'apk-badging.txt'))
+       $identity=[regex]::Match($badging,"(?m)^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'")
+       if(-not $identity.Success -or $identity.Groups[1].Value -ne 'com.minkyokim.sideledbannerapp' -or $identity.Groups[2].Value -ne [string]$buildVersionCode -or $identity.Groups[3].Value -ne $buildVersionName){throw 'APK application/version mismatch'}
+       if($Arm64Qa -and $badging -notmatch "(?m)^native-code: 'arm64-v8a'\s*$"){throw 'ARM64 QA APK ABI mismatch'}
+       $targetSdk=[regex]::Match($badging,"(?m)^targetSdkVersion:'(\d+)'")
+       if(-not $targetSdk.Success -or [int]$targetSdk.Groups[1].Value -lt 36 -or $badging.Contains('application-debuggable')){throw 'APK target SDK or debuggable configuration is invalid'}
+       & (Join-Path $buildTools 'zipalign.exe') -c -P 16 4 $apk > (Join-Path $record 'apk-alignment.txt') 2>&1
+       $apkAlignmentExit=$LASTEXITCODE
+       if($apkAlignmentExit -ne 0){throw 'APK ZIP alignment verification failed'}
+      }
+      Start-AndroidBuildStage $timingState 'apkExport'
+      $apkHash=(Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
+      $deliveryApk = & (Join-Path $PSScriptRoot 'new-apk-delivery-path.ps1') -Apk $apk -AppName 'LedPop' -OutputDirectory $record
+      Copy-Item -LiteralPath $apk -Destination $deliveryApk -ErrorAction Stop
+      # Stamp final export time without changing signed archive bytes.
+      $artifactExportedAtUtc=[DateTime]::UtcNow
+      [IO.File]::SetLastWriteTimeUtc($deliveryApk,$artifactExportedAtUtc)
+      $verifiedExportedAtUtc=[IO.File]::GetLastWriteTimeUtc($deliveryApk)
+      if([Math]::Abs(($verifiedExportedAtUtc-$artifactExportedAtUtc).TotalSeconds) -gt 2){throw 'Final APK timestamp verification failed'}
+      $apkExportedAtUtc=$verifiedExportedAtUtc.ToString('o')
+      if($apkHash -ne (Get-FileHash -LiteralPath $deliveryApk -Algorithm SHA256).Hash){throw 'APK delivery hash mismatch'}
+      Write-Output ('APK: '+$deliveryApk)
   }
-  if(-not $IncludeBundle){
-   Start-AndroidBuildStage $timingState 'apkBasicVerification'
-   & (Join-Path $buildTools 'apksigner.bat') verify --verbose --print-certs $apk > (Join-Path $record 'apk-signature.txt') 2>&1
-   $apkSignatureExit=$LASTEXITCODE
-   if($apkSignatureExit -ne 0){throw 'APK signature verification failed'}
-   $signature=[IO.File]::ReadAllText((Join-Path $record 'apk-signature.txt'))
-   $signers=[regex]::Matches($signature,'(?im)^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)\s*$')
-   if($signers.Count -ne 1 -or $signers[0].Groups[1].Value -ne $expected){throw 'APK signer identity mismatch'}
-   & (Join-Path $buildTools 'aapt.exe') dump badging $apk > (Join-Path $record 'apk-badging.txt') 2>&1
-   $apkBadgingExit=$LASTEXITCODE
-   if($apkBadgingExit -ne 0){throw 'APK metadata inspection failed'}
-   $badging=[IO.File]::ReadAllText((Join-Path $record 'apk-badging.txt'))
-   $identity=[regex]::Match($badging,"(?m)^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'")
-   if(-not $identity.Success -or $identity.Groups[1].Value -ne 'com.minkyokim.sideledbannerapp' -or $identity.Groups[2].Value -ne [string]$buildVersionCode -or $identity.Groups[3].Value -ne $buildVersionName){throw 'APK application/version mismatch'}
-   if($Arm64Qa -and $badging -notmatch "(?m)^native-code: 'arm64-v8a'\s*$"){throw 'ARM64 QA APK ABI mismatch'}
-   $targetSdk=[regex]::Match($badging,"(?m)^targetSdkVersion:'(\d+)'")
-   if(-not $targetSdk.Success -or [int]$targetSdk.Groups[1].Value -lt 36 -or $badging.Contains('application-debuggable')){throw 'APK target SDK or debuggable configuration is invalid'}
-   & (Join-Path $buildTools 'zipalign.exe') -c -P 16 4 $apk > (Join-Path $record 'apk-alignment.txt') 2>&1
-   $apkAlignmentExit=$LASTEXITCODE
-   if($apkAlignmentExit -ne 0){throw 'APK ZIP alignment verification failed'}
-  }
-  Start-AndroidBuildStage $timingState 'apkExport'
-  $apkHash=(Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
-  $deliveryApk = & (Join-Path $PSScriptRoot 'new-apk-delivery-path.ps1') -Apk $apk -AppName 'LedPop' -OutputDirectory $record
-  Copy-Item -LiteralPath $apk -Destination $deliveryApk -ErrorAction Stop
-  # Stamp final export time without changing signed archive bytes.
-  $artifactExportedAtUtc=[DateTime]::UtcNow
-  [IO.File]::SetLastWriteTimeUtc($deliveryApk,$artifactExportedAtUtc)
-  $verifiedExportedAtUtc=[IO.File]::GetLastWriteTimeUtc($deliveryApk)
-  if([Math]::Abs(($verifiedExportedAtUtc-$artifactExportedAtUtc).TotalSeconds) -gt 2){throw 'Final APK timestamp verification failed'}
-  $apkExportedAtUtc=$verifiedExportedAtUtc.ToString('o')
-  if($apkHash -ne (Get-FileHash -LiteralPath $deliveryApk -Algorithm SHA256).Hash){throw 'APK delivery hash mismatch'}
-  Write-Output ('APK: '+$deliveryApk)
   @{ apk=$deliveryApk; apkSource=$apkSource; aab=$deliveryAab; adProfile=$AdProfile; rewardExpiryQa=[bool]$RewardExpiryQa; arm64Qa=[bool]$Arm64Qa; aabSha256=$aabHash; bundletoolVersion=$bundletoolVersion; gradleTasks=$tasks; mappingSha256=$mappingHash; elapsedSeconds=((Get-Date)-$started).TotalSeconds; apkSha256=$apkHash; revision=$plan.revision; dirty=$plan.dirty; versionName=$buildVersionName; versionCode=$plan.versionCode; apkExportedAtUtc=$apkExportedAtUtc; aabExportedAtUtc=$aabExportedAtUtc; measureBuild=[bool]$MeasureBuild; configurationCache=[bool]$ConfigurationCache; reuseDaemon=[bool]$ReuseDaemon; gradleWorkers=$GradleWorkers } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $record 'build-result.json')
   if($IncludeBundle){
    Start-AndroidBuildStage $timingState 'artifactVerification'
