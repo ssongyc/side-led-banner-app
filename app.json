@@ -63,6 +63,10 @@
           "backgroundColor": "#1a1a1a",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
+          "android": {
+            "image": null,
+            "drawable": { "icon": "./assets/images/pop-splash.xml" }
+          },
           "dark": {
             "backgroundColor": "#1a1a1a",
             "image": "./assets/images/splash-icon.png"
