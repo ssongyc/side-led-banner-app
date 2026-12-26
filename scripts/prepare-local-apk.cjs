@@ -265,7 +265,9 @@ const plan = {
   sourceOverrides,
   versionCode, dependencyHash, dependencyHashSchema, nativeHash, nativeHashSchema,
   installRequired: dependencyHash !== previousDependencyHash || !fs.existsSync(path.join(target, 'node_modules', '.package-lock.json')),
-  nativeRequired: nativeHash !== previousNativeHash || !fs.existsSync(path.join(target, 'android', 'app', 'build.gradle')),
+  nativeRequired: nativeHash !== previousNativeHash || !fs.existsSync(path.join(target, 'android', 'app', 'build.gradle')) ||
+    (Boolean(app.expo.android.adaptiveIcon?.foregroundImage) &&
+      !fs.existsSync(path.join(target, 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'))),
   changed: [], removed: [],
 };
 // Persist an inventory BEFORE mutation, retaining successful dependency/native stamps on failure.
